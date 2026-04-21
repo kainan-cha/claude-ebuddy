@@ -1,0 +1,1092 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:root {
+  --stage-bg: #111012;
+  --stage-bg-accent: #1e1b20;
+  --stage-line: #2d2830;
+  --text: #f4efe8;
+  --text-soft: #a9a09a;
+  --text-faint: #6b635c;
+  --accent: #b4572b;
+  --accent-strong: #8f421e;
+  --good: #39c58c;
+  --warn: #e6a150;
+  --danger: #e86565;
+  --line: #2a272c;
+  --surface: #1a181c;
+  --surface-strong: #23202a;
+  --shadow-sm: 0 8px 20px -16px rgba(0, 0, 0, 0.6);
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+body {
+  color: var(--text);
+  font-family: "Inter", "Avenir Next", "SF Pro Text", "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+select {
+  font: inherit;
+}
+
+/* ─────────────── Main window: the pet stage ─────────────── */
+
+/* With `decorations: false` on the Tauri window there is no native
+   titlebar and no traffic lights, so the whole window belongs to us.
+   Padding is small and even on all sides. The whole stage is a drag
+   region via `data-tauri-drag-region` in the HTML. */
+.stage {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background:
+    radial-gradient(circle at 30% 15%, rgba(255, 255, 255, 0.06), transparent 55%),
+    linear-gradient(180deg, var(--stage-bg), var(--stage-bg-accent));
+  padding: 8px;
+  overflow: hidden;
+}
+
+/* ─────────────── Top bar: species picker ─────────────── */
+
+.top-bar {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* ─────────────── Pet ─────────────── */
+
+/* Centering wrapper. Flex-1 between top bar and bottom strip.
+   `position: relative` is the anchor for the absolutely-positioned
+   .bubble-host below — without it the bubble would be placed relative
+   to .stage and land on top of the species picker. */
+.pet-center {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 4px;
+  /* --pet-scale is declared here (not on #pet-host) so it cascades to
+     BOTH #pet-host AND .breadcrumb-host — the breadcrumb needs to
+     position itself just above the pet's top edge, which requires
+     reading the same scale value. JS overrides this inline in
+     updatePetScale(). */
+  --pet-scale: 2;
+}
+
+/* Scaling uses `transform-origin: center` so the visually-scaled box is
+   centered around the 135×90 layout box; we then size the host to the
+   FULL scaled footprint and center-place the layout box inside it. The
+   --pet-scale custom property is inherited from .pet-center above.
+
+   `translateY(20px)` nudges the rendered sprite 20 px below its
+   flex-end position — layout stays the same (the 135×90-per-scale
+   footprint still claims the same slot for its siblings), but the
+   visible pet sits lower, freeing vertical room for the speech
+   bubble and breadcrumb strip above. Chosen over padding/margin
+   tricks because it's a pure visual nudge and doesn't interact with
+   flex alignment. */
+#pet-host {
+  width: calc(135px * var(--pet-scale));
+  height: calc(90px * var(--pet-scale));
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  transform: translateY(20px);
+  /* The pet itself is purely visual — never eat a mouse event so it
+     doesn't block drags on the surrounding wrapper. */
+  pointer-events: none;
+}
+
+.pet-scaler {
+  width: 135px;
+  height: 90px;
+  transform: scale(var(--pet-scale));
+  transform-origin: center center;
+}
+
+.pet-canvas {
+  position: relative;
+}
+
+.pet-cell {
+  position: absolute;
+  width: 6px;
+  height: 8px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 8px;
+  line-height: 8px;
+  text-align: center;
+  -webkit-font-smoothing: none;
+  font-smooth: never;
+  white-space: pre;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* ─────────────── Bottom strip (stats / prompt) ─────────────── */
+
+.bottom-strip {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-shrink: 0;
+  min-height: 18px;
+}
+
+/* ─────────────── Top-bar picker pill ─────────────── */
+
+.picker-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  max-width: 100%;
+}
+
+.picker-btn {
+  background: transparent;
+  color: var(--text);
+  border: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  transition: background 120ms ease, transform 120ms ease;
+}
+
+.picker-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.picker-btn:active {
+  transform: scale(0.95);
+}
+
+.picker-name {
+  font-size: 0.62rem;
+  min-width: 4.5rem;
+  text-align: center;
+  text-transform: capitalize;
+  color: var(--text);
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+/* ─────────────── Stats strip ─────────────── */
+
+.stats-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.58rem;
+  color: var(--text-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.stats-mode .stat b {
+  color: var(--text);
+  font-weight: 600;
+  margin-right: 2px;
+}
+
+/* "/today" part of the combined tokens stat — dimmer than the cumulative
+   count so the eye lands on the session total first. */
+.stats-mode .stat-sub {
+  color: var(--text-faint);
+  font-weight: 500;
+  margin-right: 2px;
+}
+
+.stats-mode .stat-sep {
+  color: var(--text-faint);
+  opacity: 0.5;
+}
+
+/* ─────────────── Prompt mode (approve/deny) ─────────────── */
+
+.prompt-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 999px;
+  max-width: 100%;
+}
+
+.mini-btn {
+  background: transparent;
+  color: var(--text);
+  border: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 0.8rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  transition: background 120ms ease, transform 120ms ease;
+}
+
+.mini-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.mini-btn:active {
+  transform: scale(0.95);
+}
+
+.mini-btn.approve {
+  color: var(--good);
+  background: rgba(57, 197, 140, 0.12);
+}
+
+.mini-btn.approve:hover {
+  background: rgba(57, 197, 140, 0.25);
+}
+
+.mini-btn.deny {
+  color: var(--danger);
+  background: rgba(232, 101, 101, 0.12);
+}
+
+.mini-btn.deny:hover {
+  background: rgba(232, 101, 101, 0.25);
+}
+
+.prompt-tool {
+  font-size: 0.62rem;
+  /* Let the humanized label ("run command", "finish planning") use the
+     full strip width before ellipsing. The old 8rem cap was sized for
+     raw tool names like "Bash" and clipped mid-word for longer phrases. */
+  max-width: 100%;
+  text-align: center;
+  color: var(--warn);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* When a new prompt arrives, briefly pulse the pill border + a soft
+   amber halo around it. Draws the eye to the approve/deny buttons
+   without being shouty. The class is added in renderBottomStrip() and
+   cleared by shellTick once the 1.5 s deadline passes, so the rule
+   below only needs the one animation pass. */
+.prompt-mode.fresh {
+  animation: prompt-pill-pulse 1500ms ease-out;
+}
+@keyframes prompt-pill-pulse {
+  0% {
+    border-color: var(--warn);
+    box-shadow: 0 0 0 0 rgba(230, 161, 80, 0.45);
+  }
+  60% {
+    border-color: var(--warn);
+    box-shadow: 0 0 0 6px rgba(230, 161, 80, 0);
+  }
+  100% {
+    border-color: rgba(255, 255, 255, 0.06);
+    box-shadow: 0 0 0 0 rgba(230, 161, 80, 0);
+  }
+}
+
+/* ─────────────── CLI row ─────────────── */
+
+/* Always-visible mini command line, sits just above the stats/prompt
+   strip. The `data-tauri-drag-region="false"` attribute on the <input>
+   (see index.html) carves out a non-drag zone so typing works without
+   dragging the window. The `:focus-within` state brightens the row so
+   it's obvious the user has captured input.
+
+   NOTE: the CLI is NOT auto-focused on load — otherwise `[`/`]` keys
+   would type into it instead of cycling species. Press `/` to focus. */
+.cli-mode {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  flex-shrink: 0;
+  min-height: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+  opacity: 0.7;
+  transition: opacity 120ms ease, background 120ms ease;
+}
+
+.cli-mode:hover,
+.cli-mode:focus-within {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.cli-prompt {
+  color: var(--text-faint);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.7rem;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.cli-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.66rem;
+  padding: 2px 0;
+  outline: none;
+}
+
+.cli-input::placeholder {
+  color: var(--text-faint);
+  opacity: 0.6;
+}
+
+/* ─────────────── Status dot ─────────────── */
+
+.status-dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--danger);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  padding: 0;
+  cursor: pointer;
+  transition: background 120ms ease, box-shadow 120ms ease;
+  z-index: 3;
+}
+
+.status-dot:hover {
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+.status-dot.connected {
+  background: var(--good);
+}
+
+.status-dot.waiting {
+  background: var(--warn);
+}
+
+/* ─────────────── Speech bubble (pixel-comic style) ─────────────── */
+
+/* Full redesign: bright cream "sticker" bubble with a hard dark border
+   and pixel drop-shadow, matching the pet's 8-bit art direction. The
+   old dark-translucent + 1 px border look blended into the app chrome;
+   a light bubble with a crisp outline reads instantly even at 240 px.
+   Key design choices:
+     • Monospace font — echoes the pet sprites' rendering + keeps wrap
+       column math accurate (30 cols in bubble.js).
+     • 2 px dark border + 2 px hard drop-shadow — no blur, no gradient,
+       so the bubble reads as a cut-out sticker.
+     • Tone is communicated via border color only; the fill stays cream
+       so text contrast is always high regardless of state.
+     • Tail uses the proven content-box + margin-auto centering from
+       before, but redrawn at 2 px outline thickness to match the
+       bubble's border weight so the outline looks continuous around
+       the whole silhouette. */
+
+.bubble-host {
+  position: absolute;
+  top: 20px;
+  left: 4px;
+  right: 4px;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Theme-scoped color variables. Tone overrides later only need to
+   touch --bubble-edge (outline via filter) — everything else derives
+   from these so the shape stays visually unified.
+
+   `--companion-rarity` is set on :root by applyCompanionStyling() when
+   a companion is hatched; `var(…, fallback)` keeps the default outline
+   for the pre-hatch and no-soul path. Tone overrides (good/warn/…)
+   declare their own --bubble-edge so they continue to win for
+   lifecycle captions — rarity only tints the neutral default. */
+.bubble {
+  --bubble-fill: #1d1b21;       /* near-black surface, matches stage */
+  --bubble-edge: var(--companion-rarity, #4a434f);
+  --bubble-ink:  #f4efe8;       /* body text — cream on dark */
+  --bubble-shadow: rgba(0, 0, 0, 0.7);
+
+  position: relative;
+  max-width: 210px;
+  padding: 5px 10px 6px;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 10.5px;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  text-align: center;
+  color: var(--bubble-ink);
+  background: var(--bubble-fill);
+  border: 1px solid var(--bubble-edge);
+  border-radius: 6px;
+  opacity: 1;
+  transform: translate(var(--jiggle-x, 0), var(--jiggle-y, 0));
+  transition:
+    opacity 300ms ease,
+    transform var(--jiggle-dur, 900ms) ease-in-out;
+}
+
+/* Tail — two stacked triangles for a clean 1 px outline.
+   ::before is the edge-colored outer triangle; ::after is the
+   fill-colored inner triangle, 1 px smaller and nudged up 1 px so
+   its top edge overlaps the bubble's border line and erases it at
+   the tail's attachment. Centered via the content-box +
+   margin-inline:auto pattern (stable under a parent transform). */
+.bubble::before,
+.bubble::after {
+  content: '';
+  position: absolute;
+  box-sizing: content-box;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: 0;
+  height: 0;
+}
+
+.bubble::before {
+  bottom: -7px;
+  border-left: 7px solid transparent;
+  border-right: 7px solid transparent;
+  border-top: 7px solid var(--bubble-edge);
+}
+
+.bubble::after {
+  bottom: -5px;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-top: 6px solid var(--bubble-fill);
+}
+
+/* Tone variants: just swap the outline color. The shadow picks up a
+   matching hue to reinforce the state without changing the ink. */
+.bubble.good {
+  --bubble-edge: #39c58c;
+  --bubble-shadow: rgba(57, 197, 140, 0.45);
+}
+
+.bubble.warn {
+  --bubble-edge: #e6a150;
+  --bubble-ink: #ffe4bf;
+  --bubble-shadow: rgba(230, 161, 80, 0.45);
+}
+
+.bubble.faint {
+  --bubble-edge: #3a363d;
+  --bubble-ink: #8a8087;
+  --bubble-fill: #141317;
+  --bubble-shadow: rgba(0, 0, 0, 0.5);
+  font-style: italic;
+}
+
+/* `ink` — the user's own voice. Cool indigo palette that reads as
+   distinct-from-Claude at a glance (everything else is warm/green/amber).
+   Paired with the slide-in-from-right animation in .anim-user for a
+   "message just arrived" vibe. */
+.bubble.ink {
+  --bubble-edge: #7b6cff;
+  --bubble-ink:  #d9d2ff;
+  --bubble-fill: #1a1730;
+  --bubble-shadow: rgba(123, 108, 255, 0.4);
+}
+
+.bubble.fading {
+  opacity: 0.5;
+}
+
+/* ─────────────── Per-kind entry animations ─────────────── */
+
+/* User prompt: slide in from the right — reads as "message received".
+   Only runs once per kind-transition (bubble.js gates re-triggering). */
+.bubble.anim-user {
+  animation: bubble-slide-in-right 240ms ease-out;
+}
+@keyframes bubble-slide-in-right {
+  from { opacity: 0; transform: translate(14px, 0); }
+  to   { opacity: 1; transform: translate(var(--jiggle-x, 0), var(--jiggle-y, 0)); }
+}
+
+/* Claude text: quiet fade. */
+.bubble.anim-text {
+  animation: bubble-fade-in 220ms ease-out;
+}
+@keyframes bubble-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+/* Tool call: fade + subtle scale so it reads as an "action". */
+.bubble.anim-tool {
+  animation: bubble-pop-in 220ms ease-out;
+}
+@keyframes bubble-pop-in {
+  from { opacity: 0; transform: translate(var(--jiggle-x, 0), var(--jiggle-y, 0)) scale(0.96); }
+  to   { opacity: 1; transform: translate(var(--jiggle-x, 0), var(--jiggle-y, 0)) scale(1); }
+}
+
+/* Done: lifecycle marker — emphasized fade with a one-off 1 s border
+   flash so your eye catches the end of the turn. */
+.bubble.anim-done {
+  animation: bubble-fade-in 220ms ease-out, done-flash 1100ms ease-out;
+}
+@keyframes done-flash {
+  0%   { box-shadow: 0 0 0 0 rgba(57, 197, 140, 0.5); }
+  40%  { box-shadow: 0 0 0 6px rgba(57, 197, 140, 0);  }
+  100% { box-shadow: 0 0 0 0 rgba(57, 197, 140, 0);    }
+}
+
+/* Thinking: fade in, italic via the faint-adjacent styling. Dots are
+   part of the caption text itself (see bubble.js/parseSignals "thinking"
+   text) rather than a CSS animation, because we already claim both
+   ::before and ::after for the tail — animating content on either
+   would tear the bubble shape. */
+.bubble.anim-think {
+  animation: bubble-fade-in 240ms ease-out;
+  font-style: italic;
+  color: #b5afaa;
+}
+
+/* Prompt: slow amber pulse while waiting on the user. The border
+   color itself transitions between two amber shades — subtle, reads
+   as "still waiting". */
+.bubble.anim-prompt {
+  animation: prompt-pulse 2000ms ease-in-out infinite;
+}
+@keyframes prompt-pulse {
+  0%, 100% { border-color: var(--bubble-edge); }
+  50%      { border-color: #f5c27a; }
+}
+
+/* Inline accent for highlighted tokens inside bubble text — e.g.
+   `(called Edit)`, `[Task]`, backtick-quoted snippets. Uses the app's
+   brand accent (saturated orange) so the token stands out clearly
+   against cream without clashing with the tone borders. */
+.bubble-accent {
+  color: var(--accent);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+/* In the faint tone (sleep/dizzy) tone down the accent so the
+   sleeping pet doesn't have strobing words. */
+.bubble.faint .bubble-accent {
+  color: #6b635c;
+  font-weight: 600;
+}
+
+/* ─────────────── Turn-rhythm breadcrumb ─────────────── */
+
+/* Tiny 5-dot strip that sits just below the bubble and reflects the
+   last few turn-event kinds the pet saw. Gives a rhythm-at-a-glance
+   of the session — user → think → tool → text → done — without needing
+   to read any caption. Never blocks pointer events.
+
+   Positioning: nested inside #bubble-host and anchored at top:100%, so
+   the strip sits exactly below whatever height the bubble is (1-3 lines
+   + tail). The +30 px offset clears the 7 px tail and leaves ~23 px of
+   breathing room between the tail tip and the crumbs — enough that the
+   strip reads as its own element rather than a fringe of the bubble.
+   Doing it this way means the crumbs track the bubble's actual rendered
+   geometry without needing JS to measure and broadcast a height — and
+   never land inside the bubble regardless of caption length. */
+.breadcrumb-host {
+  position: absolute;
+  top: calc(100% + 30px);
+  left: 0;
+  right: 0;
+  height: 6px;
+  display: flex;
+  gap: 3px;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.crumb {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  /* Opacity transitions smooth the decay rebuilds in breadcrumb.js.
+     The JS recomputes opacity per-tick from age, and the CSS blends
+     between those values so we don't get step jumps. */
+  transition: opacity 600ms linear;
+}
+
+/* Per-kind crumb colours — matched to the bubble tone palette so the
+   two surfaces read as one system. User is indigo (matches .bubble.ink),
+   tool is green (.good), done is amber (.warn), text is cream (the
+   default bubble-ink), think is a translucent mauve to visually mute
+   the "passive" kind. */
+.crumb.user  { background: #7b6cff; }
+.crumb.text  { background: #f4efe8; }
+.crumb.tool  { background: #39c58c; }
+.crumb.think { background: rgba(168, 156, 255, 0.4); }
+.crumb.done  { background: #e6a150; }
+
+/* ─────────────── Settings window ─────────────── */
+
+/* The settings window is a separate Tauri webview (see settings.html
+   and lib.rs). It uses the platform's native titlebar (we do NOT set
+   `decorations: false` for it) so users get the familiar close/min/
+   zoom buttons for the settings pane. These rules only apply when the
+   page sets `.settings-body-root` on <body>. */
+
+.settings-body-root {
+  background: var(--surface);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+.settings-window {
+  width: 100%;
+  max-width: 320px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px 6px;
+}
+
+.settings-header h2 {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.settings-body {
+  padding: 8px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-label {
+  margin: 0;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-faint);
+}
+
+.settings-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+#port-select {
+  flex: 1;
+  min-width: 0;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface-strong);
+  color: var(--text);
+  padding: 6px 8px;
+  font-size: 0.85rem;
+}
+
+.btn {
+  border: 1px solid var(--line);
+  background: var(--surface-strong);
+  color: var(--text);
+  padding: 6px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.btn.secondary {
+  padding: 6px 8px;
+  min-width: 32px;
+}
+
+.btn.primary {
+  flex: 1;
+  background: linear-gradient(180deg, var(--accent), var(--accent-strong));
+  border-color: transparent;
+  color: #fff8f3;
+  font-weight: 600;
+}
+
+.btn:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.btn.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.btn:disabled,
+#port-select:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.error-bar {
+  margin-top: 4px;
+  padding: 6px 8px;
+  background: rgba(232, 101, 101, 0.14);
+  border: 1px solid rgba(232, 101, 101, 0.3);
+  color: var(--danger);
+  border-radius: 8px;
+  font-size: 0.78rem;
+  line-height: 1.3;
+}
+
+.settings-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.82rem;
+  color: var(--text-soft);
+}
+
+.settings-status .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settings-status .row strong {
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.shortcuts {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 4px;
+  column-gap: 14px;
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.shortcuts dt {
+  color: var(--text-soft);
+}
+
+.shortcuts dd {
+  margin: 0;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.75rem;
+}
+
+/* ─────────────── Companion: rarity + shiny ─────────────── */
+
+/* Rarity palette. Kept here (not on :root) because the values are
+   also mirrored in src/buddy/types.js for code that needs them as
+   strings — if you change one, change both.
+     common     — grey (inactive)
+     uncommon   — green (matches .good)
+     rare       — indigo (matches .ink)
+     epic       — amber (matches .warn)
+     legendary  — gold */
+:root {
+  --rarity-common:    #a9a09a;
+  --rarity-uncommon:  #39c58c;
+  --rarity-rare:      #7b6cff;
+  --rarity-epic:      #e6a150;
+  --rarity-legendary: #ffd76e;
+}
+
+/* Shiny pet: pulse a soft gold outline around every sprite cell.
+   `drop-shadow` stacks so a tiny 0 px glow reads as a halo at the
+   viewer's scale. Pulse is slow enough to be ambient, not strobey. */
+.pet-shiny .pet-cell {
+  filter: drop-shadow(0 0 1px #ffd76e) drop-shadow(0 0 2px rgba(255, 215, 110, 0.5));
+  animation: shiny-pulse 2800ms ease-in-out infinite;
+}
+@keyframes shiny-pulse {
+  0%, 100% { filter: drop-shadow(0 0 1px #ffd76e) drop-shadow(0 0 2px rgba(255, 215, 110, 0.35)); }
+  50%      { filter: drop-shadow(0 0 2px #ffe8a0) drop-shadow(0 0 4px rgba(255, 215, 110, 0.7)); }
+}
+
+/* ─────────────── Hatch modal ─────────────── */
+
+/* Full-window overlay. `position: fixed` so it ignores the stage's
+   flex layout, and `z-index: 100` so it always sits above the bubble
+   + breadcrumb + status dot. Pointer-events re-enabled via the card
+   (the surrounding .stage disables drag-through via backdrop). */
+.hatch-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  backdrop-filter: blur(2px);
+  animation: hatch-fade-in 180ms ease-out;
+}
+@keyframes hatch-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.hatch-card {
+  width: min(300px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 14px 16px 14px;
+  background: var(--surface);
+  border: 1px solid var(--rarity-color, var(--line));
+  border-radius: 10px;
+  box-shadow: 0 0 0 2px var(--rarity-color, transparent), 0 20px 40px -20px rgba(0, 0, 0, 0.8);
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: hatch-pop-in 220ms ease-out;
+}
+@keyframes hatch-pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.97); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.hatch-title {
+  font-size: 0.95rem;
+  text-align: center;
+  color: var(--text-soft);
+}
+
+.hatch-title b {
+  color: var(--text);
+  text-transform: capitalize;
+}
+
+.hatch-rarity {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+}
+
+.hatch-stars {
+  color: var(--rarity-color);
+  font-size: 0.95rem;
+  letter-spacing: 0;
+}
+
+.hatch-rarity-label {
+  color: var(--rarity-color);
+  font-weight: 600;
+}
+
+.hatch-bones {
+  display: flex;
+  gap: 14px;
+  justify-content: center;
+  font-size: 0.75rem;
+  color: var(--text-soft);
+}
+
+.hatch-bones b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.hatch-stats {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+}
+
+.hatch-stat {
+  display: grid;
+  grid-template-columns: 70px 1fr 28px;
+  align-items: center;
+  gap: 6px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.68rem;
+}
+
+.hatch-stat-name {
+  color: var(--text-soft);
+  letter-spacing: 0.04em;
+}
+
+.hatch-stat-bar {
+  height: 6px;
+  background: var(--surface-strong);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.hatch-stat-bar span {
+  display: block;
+  height: 100%;
+  background: var(--rarity-color, var(--accent));
+  transition: width 240ms ease-out;
+}
+
+.hatch-stat-val {
+  text-align: right;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.hatch-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-faint);
+  margin-top: 4px;
+}
+
+.hatch-name {
+  border: 1px solid var(--line);
+  background: var(--surface-strong);
+  color: var(--text);
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  outline: none;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.hatch-name:focus {
+  border-color: var(--rarity-color, var(--accent));
+}
+
+.hatch-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.hatch-row .btn {
+  flex: 1;
+}
+
+/* ─────────────── Settings: Companion section ─────────────── */
+
+/* Dense readout — same info as the hatch modal but flattened for the
+   settings pane. Reset button lives at the bottom; no reroll here
+   (that's CLI-only, guarded by a `yes` confirmation). */
+.companion-readout {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+
+.companion-readout .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--text-soft);
+}
+
+.companion-readout .row strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.companion-stat {
+  display: grid;
+  grid-template-columns: 90px 1fr 32px;
+  align-items: center;
+  gap: 6px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.72rem;
+}
+
+.companion-stat span:first-child {
+  color: var(--text-soft);
+  letter-spacing: 0.04em;
+}
+
+.companion-stat .bar {
+  height: 6px;
+  background: var(--surface-strong);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.companion-stat .bar span {
+  display: block;
+  height: 100%;
+  background: var(--rarity-color, var(--accent));
+}
+
+.companion-stat .val {
+  text-align: right;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.companion-empty {
+  font-size: 0.8rem;
+  color: var(--text-soft);
+  font-style: italic;
+}

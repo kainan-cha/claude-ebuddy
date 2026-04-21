@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ebuddy</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <!-- Mini-window: the whole app is just the pet stage. Settings live
+       in a separate Tauri window, opened via Cmd+, or the ebuddy →
+       Settings… menu item. With `decorations: false` on the window
+       there's no native titlebar, so the entire stage doubles as a
+       drag surface via `data-tauri-drag-region`. -->
+  <main class="stage" id="stage" data-tauri-drag-region>
+    <!-- Status dot: tiny affordance in the top-right that reflects the
+         connection + prompt state at a glance. Click opens settings. -->
+    <button
+      id="status-dot"
+      class="status-dot"
+      type="button"
+      title="Open settings (⌘,)"
+      aria-label="Open settings"
+    ></button>
+
+    <!-- Top bar: species name picker. Very small pill, centered. -->
+    <div class="top-bar" data-tauri-drag-region>
+      <div id="picker-mode" class="picker-mode">
+        <button id="species-prev" class="picker-btn" type="button" aria-label="Previous">‹</button>
+        <span id="pet-species-label" class="picker-name">capybara</span>
+        <button id="species-next" class="picker-btn" type="button" aria-label="Next">›</button>
+      </div>
+    </div>
+
+    <!-- Pet centering wrapper. Flex-1 so it soaks up all the free
+         space between the top bar and the stats strip. Draggable too. -->
+    <div class="pet-center" data-tauri-drag-region>
+      <!-- Speech bubble floats above the pet. Absolute-positioned so
+           it doesn't consume layout height (pet scale stays unchanged),
+           and `pointer-events: none` on the host/bubble so drags pass
+           through to .pet-center. -->
+      <div id="bubble-host" class="bubble-host" aria-live="polite">
+        <!-- Turn-rhythm breadcrumb: up to 5 coloured dots just below the
+             bubble that reflect the recent sequence of user/text/think/
+             tool/done kinds. Fades naturally so a long-idle strip empties
+             itself. Never eats input.
+
+             Nested INSIDE #bubble-host (not a sibling) so it can anchor
+             at `top: 100%` and always sit just below the bubble no
+             matter what the caption's wrap height is. Siblings can't do
+             that without measuring the bubble's height with JS. -->
+        <div id="breadcrumb-host" class="breadcrumb-host" aria-hidden="true"></div>
+      </div>
+      <div id="pet-host"></div>
+    </div>
+
+    <!-- CLI row: always visible, sits above the stats/prompt strip.
+         Press `/` from anywhere to focus it; Escape to blur.
+         `data-tauri-drag-region="false"` on the input carves out a
+         non-drag zone so typing doesn't start a window drag. -->
+    <div id="cli-mode" class="cli-mode" data-tauri-drag-region>
+      <span class="cli-prompt" aria-hidden="true">/</span>
+      <input
+        id="cli-input"
+        class="cli-input"
+        type="text"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        placeholder="help"
+        aria-label="Command input"
+        data-tauri-drag-region="false"
+      />
+    </div>
+
+    <!-- Bottom strip: stats by default, swaps to approve/deny when a
+         prompt is live. -->
+    <div id="bottom-strip" class="bottom-strip" data-tauri-drag-region>
+      <!-- Default mode: tiny-font stats. -->
+      <div id="stats-mode" class="stats-mode">
+        <span class="stat"><b id="stat-running">0</b> run</span>
+        <span class="stat-sep">•</span>
+        <span class="stat"><b id="stat-waiting">0</b> wait</span>
+        <span class="stat-sep">•</span>
+        <span class="stat" id="stat-tokens-wrap" title="total / today">
+          <b id="stat-tokens">0</b><span class="stat-sub">/<span id="stat-tokens-today">0</span></span> tok
+        </span>
+      </div>
+
+      <!-- Prompt mode: approve/deny (hidden by default) -->
+      <div id="prompt-mode" class="prompt-mode" hidden>
+        <button class="mini-btn deny" type="button" data-decision="deny" aria-label="Deny">✕</button>
+        <span id="prompt-tool-label" class="prompt-tool">Tool</span>
+        <button class="mini-btn approve" type="button" data-decision="once" aria-label="Approve">✓</button>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

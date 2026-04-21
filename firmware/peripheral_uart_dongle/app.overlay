@@ -1,0 +1,20 @@
+/*
+ * Device-tree overlay for the EBYTE E104-BT5040U+ (PCA10059 clone) USB dongle.
+ *
+ * The nrf52840dongle board already defines a CDC ACM UART instance named
+ * `board_cdc_acm_uart` (via zephyr/boards/common/usb/cdc_acm_serial.dtsi)
+ * and wires it to zephyr,console / shell / mcumgr / bt-mon / bt-c2h. We
+ * deliberately do NOT vendor the upstream sample's `usb.overlay`, because
+ * that would declare a second cdc-acm-uart instance on the same UDC
+ * controller.
+ *
+ * Instead we just point `nordic,nus-uart` at the board's existing CDC
+ * instance, and rely on prj.conf's CONFIG_UART_CONSOLE=n to keep the port
+ * a pure NUS data pipe (logs go to RTT instead).
+ */
+
+/ {
+	chosen {
+		nordic,nus-uart = &board_cdc_acm_uart;
+	};
+};

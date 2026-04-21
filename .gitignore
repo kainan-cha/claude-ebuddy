@@ -1,0 +1,23 @@
+# macOS
+.DS_Store
+
+# Node / Vite
+node_modules/
+dist/
+
+# Tauri / Rust
+src-tauri/target/
+
+# Zephyr / nRF Connect SDK build trees
+firmware/peripheral_uart_dongle/build/
+
+# Editor / local scratch
+*.log
+*.swp
+*.bak
+
+# Editor / IDE
+.vscode/
+
+# Claude Code local (per-user state)
+.claude/
